@@ -88,6 +88,10 @@ declare class SPF {
     sender: any;
     warnings: any[];
     queryDNSCount: number;
+    /** Trace of DNS resolutions made during the last evaluation. Reset on
+     *  each call to check() and checkInclude().
+     *  @type {string[]} */
+    trace: string[];
     options: {
         /**
          * - SPF version, conforms to https://tools.ietf.org/html/rfc4408

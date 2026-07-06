@@ -110,6 +110,11 @@ class SPF {
         this.warnings = [];
         this.queryDNSCount = 0;
 
+        /** Trace of DNS resolutions made during the last evaluation. Reset on
+         *  each call to check() and checkInclude().
+         *  @type {string[]} */
+        this.trace = [];
+
         this.options = {
             /** Conforms to https://tools.ietf.org/html/rfc4408 */
             version: 1,
@@ -161,6 +166,8 @@ class SPF {
                 lookupLimit && this.queryDNSCount++;
 
                 if (err) {
+                    this.trace.push(rrtype + ' ' + hostname + ' -> ' + err.message);
+
                     // If the DNS lookup returns "domain does not exist",
                     // immediately returns the result "None".
                     if ((new RegExp('queryTxt (ENOTFOUND|ENODATA) ' + hostname)).test(err.message)) {
@@ -174,6 +181,7 @@ class SPF {
                             return _.join(record, '');
                         }));
                     } else {
+                        this.trace.push(rrtype + ' ' + hostname + ' -> ' + JSON.stringify(records));
                         resolve(records);
                     }
                 }
@@ -190,14 +198,18 @@ class SPF {
         });
 
         if (records.length === 0) {
+            this.trace.push('SPF ' + hostname + ' -> no record');
             throw new SPFResult(results.None, 'Assume that the domain makes no SPF declarations');
         }
 
         if (records.length > 1) {
+            this.trace.push('SPF ' + hostname + ' -> ' + records.length + ' records');
             throw new SPFResult(results.PermError, 'There should be exactly one record remaining');
         }
 
         const record = records.pop();
+
+        this.trace.push('SPF ' + hostname + ' -> "' + record + '"');
 
         if (/[^\x00-\x7f]/.test(record)) {
             throw new SPFResult(results.PermError, 'Character content of the record should be encoded as US-ASCII');
@@ -327,6 +339,7 @@ class SPF {
         // RFC 7208 section 4.6.4 defines the lookup limit per evaluation, so
         // reusing the instance for several checks must not exhaust it.
         this.queryDNSCount = 0;
+        this.trace = [];
 
         try {
             let mechanisms = await this.getMechanisms(addr.kind() === 'ipv4' ? 'A' : 'AAAA')
@@ -387,6 +400,7 @@ class SPF {
         // RFC 7208 section 4.6.4 defines the lookup limit per evaluation, so
         // reusing the instance for several checks must not exhaust it.
         this.queryDNSCount = 0;
+        this.trace = [];
 
         try {
             let mechanisms = await this.getMechanisms('A')

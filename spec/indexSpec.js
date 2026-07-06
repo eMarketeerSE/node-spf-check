@@ -351,4 +351,35 @@ describe('spf-check', () => {
 
         expect(resolve).toHaveBeenCalledTimes(13);
     });
+
+    it('records a trace of resolved SPF records for the last evaluation', async () => {
+        const resolve = spyOn(dns, 'resolve');
+
+        await resolve.withArgs('example.com', 'TXT', jasmine.any(Function)).and.callFake((_0, _1, callback) => {
+            callback(null, [ [ 'v=spf1 include:_spf.example.com -all' ] ]);
+        });
+
+        await resolve.withArgs('_spf.example.com', 'TXT', jasmine.any(Function)).and.callFake((_0, _1, callback) => {
+            callback(null, [ [ 'v=spf1 ip4:192.168.0.1 -all' ] ]);
+        });
+
+        const s = new spf.SPF('example.com');
+
+        await expectAsync(s.check('127.0.0.1')).toBeResolvedTo(jasmine.objectContaining({result: spf.SPFResults.Fail}));
+
+        expect(s.trace).toEqual([
+            'SPF example.com -> "v=spf1 include:_spf.example.com -all"',
+            'SPF _spf.example.com -> "v=spf1 ip4:192.168.0.1 -all"',
+        ]);
+
+        await resolve.withArgs('missing.example.com', 'TXT', jasmine.any(Function)).and.callFake((_0, _1, callback) => {
+            callback(new Error('queryTxt ENOTFOUND missing.example.com'));
+        });
+
+        const other = new spf.SPF('missing.example.com');
+
+        await expectAsync(other.check('127.0.0.1')).toBeResolvedTo(jasmine.objectContaining({result: spf.SPFResults.None}));
+
+        expect(other.trace).toEqual([ 'TXT missing.example.com -> queryTxt ENOTFOUND missing.example.com' ]);
+    });
 });
