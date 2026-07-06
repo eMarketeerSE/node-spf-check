@@ -324,6 +324,10 @@ class SPF {
         // Parsed IP address.
         const addr = ipaddr.parse(ip);
 
+        // RFC 7208 section 4.6.4 defines the lookup limit per evaluation, so
+        // reusing the instance for several checks must not exhaust it.
+        this.queryDNSCount = 0;
+
         try {
             let mechanisms = await this.getMechanisms(addr.kind() === 'ipv4' ? 'A' : 'AAAA')
             return await this.evaluate(mechanisms, addr);
@@ -379,6 +383,10 @@ class SPF {
         if (!tlsjs.isValid(this.domain)) {
             return new SPFResult(results.None, 'No SPF record can be found on malformed domain');
         }
+
+        // RFC 7208 section 4.6.4 defines the lookup limit per evaluation, so
+        // reusing the instance for several checks must not exhaust it.
+        this.queryDNSCount = 0;
 
         try {
             let mechanisms = await this.getMechanisms('A')

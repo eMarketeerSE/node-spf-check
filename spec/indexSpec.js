@@ -327,4 +327,28 @@ describe('spf-check', () => {
 
         await expectAsync(s.checkInclude('_spf3.example.com')).toBeResolvedTo(jasmine.objectContaining({result: spf.SPFResults.Fail}));
     });
+
+    it('does not exhaust the DNS lookup limit when the same instance runs many checks', async () => {
+        const resolve = spyOn(dns, 'resolve');
+
+        await resolve.withArgs('example.com', 'TXT', jasmine.any(Function)).and.callFake((_0, _1, callback) => {
+            callback(null, [ [ 'v=spf1 include:_spf.example.com -all' ] ]);
+        });
+
+        await resolve.withArgs('_spf.example.com', 'TXT', jasmine.any(Function)).and.callFake((_0, _1, callback) => {
+            callback(null, [ [ 'v=spf1 ip4:127.0.0.1 -all' ] ]);
+        });
+
+        const s = new spf.SPF('example.com');
+
+        // Each check costs 2 lookups; 6 checks exceed maxDNS=10 unless the
+        // counter resets per evaluation.
+        for (let i = 0; i < 6; i++) {
+            await expectAsync(s.check('127.0.0.1')).toBeResolvedTo(jasmine.objectContaining({result: spf.SPFResults.Pass}));
+        }
+
+        await expectAsync(s.checkInclude('_spf.example.com')).toBeResolvedTo(jasmine.objectContaining({result: spf.SPFResults.Pass}));
+
+        expect(resolve).toHaveBeenCalledTimes(13);
+    });
 });
